@@ -15,7 +15,11 @@ check:
     - if: '$CI_COMMIT_BRANCH == "dev"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   script:
-    - nix --extra-experimental-features "nix-command flakes" flake check
+    # Full `nix flake check` includes this project's VM-based nixos-tests,
+    # which need /dev/kvm - not available on GitLab's shared runners. Build
+    # the system closure instead: that's what actually needs to succeed
+    # before deploy_test_vm can rebuild the target VM with it.
+    - nix --extra-experimental-features "nix-command flakes" build .#nixosConfigurations.nixwall.config.system.build.toplevel --no-link
 
 deploy_test_vm:
   stage: deploy
