@@ -39,7 +39,7 @@ deploy_test_vm:
     # Ship the working tree as-is (no dependency on git state on the VM),
     # then rebuild from that copy of the flake.
     - tar czf - --exclude=.git . | ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/deploy_key "${NIXWALL_USER}@${NIXWALL_HOST}" "sudo mkdir -p /etc/nixos && sudo tar xzf - -C /etc/nixos"
-    - ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/deploy_key "${NIXWALL_USER}@${NIXWALL_HOST}" "sudo nixos-rebuild switch --flake /etc/nixos"
+    - ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/deploy_key "${NIXWALL_USER}@${NIXWALL_HOST}" "sudo git config --global --add safe.directory /etc/nixos && sudo nixos-rebuild switch --flake /etc/nixos"
 
 # Publishing to GitHub (via PR on the fork) is intentionally out of scope for
 # now - see project notes when we're ready to wire that up.
