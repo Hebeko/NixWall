@@ -1,14 +1,13 @@
 stages:
   - check
+  - promote
   - deploy
 
 variables:
   NIXWALL_HOST: "10.10.10.1"
   NIXWALL_USER: "alice"
 
-# dev branch: automatic check + deploy to the test VM
-
-check:
+check:lint-build:
   stage: check
   image: nixos/nix:latest
   rules:
@@ -18,7 +17,8 @@ check:
     # Full `nix flake check` also runs this project's unit/* and
     # integration/* checks, which are NixOS VM tests needing /dev/kvm - not
     # available on GitLab's shared runners. Build/lint just the checks that
-    # don't need a VM instead.
+    # don't need a VM instead (the nix-build runner handles the VM tests, see
+    # check:nixos-tests below).
     - >
       nix --extra-experimental-features "nix-command flakes" build --no-link
       .#checks.x86_64-linux.pre-commit
@@ -26,19 +26,52 @@ check:
       .#checks.x86_64-linux.nixwall-api-fmt
       .#checks.x86_64-linux.nixwall-api-build
 
-deploy_test_vm:
+check:nixos-tests:
+  stage: check
+  tags:
+    - nix-build
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    # Runs on the dedicated nix-build runner (VM 111), which has /dev/kvm -
+    # this covers the full flake check including the NixOS VM-based
+    # unit/*+integration/* tests that check:lint-build above can't run.
+    - nix --extra-experimental-features "nix-command flakes" flake check
+
+promote_to_master:
+  stage: promote
+  image: alpine/git
+  needs:
+    - check:lint-build
+    - check:nixos-tests
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+  script:
+    - git remote set-url origin "https://oauth2:${GITLAB_PROMOTE_TOKEN}@gitlab.com/hebeko-group/nixwall.git"
+    # Plain (non-force) push: intrinsically fast-forward-only. Fails cleanly
+    # if master has diverged instead of overwriting anything.
+    - git push origin HEAD:master
+
+deploy_prod:
   stage: deploy
   tags:
     - nixwall-deploy
   rules:
-    - if: '$CI_COMMIT_BRANCH == "dev"'
+    - if: '$CI_COMMIT_BRANCH == "master"'
   before_script:
     - mkdir -p ~/.ssh && chmod 700 ~/.ssh
     - cp "$NIXWALL_SSH_DEPLOY_KEY" ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
   script:
-    # TEMPORARY DIAGNOSTIC (read-only): inspect the VM's actual deployment
-    # flake before redesigning this job. Does NOT touch /etc/nixos.
-    - ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/deploy_key "${NIXWALL_USER}@${NIXWALL_HOST}" "echo ===STATUS===; sudo git -C /etc/nixos status --short; echo ===LOG===; sudo git -C /etc/nixos log --oneline -3; echo ===REMOTE===; sudo git -C /etc/nixos remote -v; echo ===FLAKE.NIX===; sudo cat /etc/nixos/flake.nix; echo ===LS===; sudo ls -la /etc/nixos"
+    # Same gesture the team already does by hand: update the nixwall flake
+    # input to the latest master and rebuild. No file copying - this never
+    # touches the VM's own flake.nix/flake.lock/configuration.nix/disko.nix.
+    - >
+      ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/deploy_key "${NIXWALL_USER}@${NIXWALL_HOST}"
+      "sudo git config --global --add safe.directory /etc/nixos &&
+       cd /etc/nixos &&
+       sudo nix --extra-experimental-features 'nix-command flakes' flake update &&
+       sudo nixos-rebuild switch --flake .#nixwall"
 
 # Publishing to GitHub (via PR on the fork) is intentionally out of scope for
 # now - see project notes when we're ready to wire that up.
