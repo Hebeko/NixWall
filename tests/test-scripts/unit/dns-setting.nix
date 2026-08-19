@@ -28,6 +28,10 @@ pkgs.testers.runNixOSTest {
     start_all()
     nixwall.wait_for_unit("multi-user.target")
     dns.wait_for_unit("multi-user.target")
+    # multi-user.target only means systemd forked the coredns process, not
+    # that it has finished loading its Corefile and bound port 53 yet - wait
+    # for the actual listening socket, or the queries below can race it.
+    dns.wait_for_open_port(53)
 
     nixwall.succeed("resolvectl dns | grep 10.100.100.101")
 
