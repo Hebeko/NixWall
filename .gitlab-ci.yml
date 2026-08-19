@@ -41,7 +41,12 @@ check:nixos-tests:
 
 promote_to_master:
   stage: promote
-  image: alpine/git
+  image:
+    name: alpine/git
+    # alpine/git's ENTRYPOINT is `git`, so without this GitLab's generated
+    # `sh -c "<script>"` call becomes `git sh -c "<script>"` and fails with
+    # "git: 'sh' is not a git command".
+    entrypoint: [""]
   needs:
     - check:lint-build
     - check:nixos-tests
