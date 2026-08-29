@@ -100,7 +100,14 @@ publish:github:
     - apk add --no-cache curl jq
   script:
     - git remote add github "https://x-access-token:${GITHUB_PUBLISH_TOKEN}@github.com/${GITHUB_FORK}.git" || git remote set-url github "https://x-access-token:${GITHUB_PUBLISH_TOKEN}@github.com/${GITHUB_FORK}.git"
-    - git push github "HEAD:${GITHUB_SYNC_BRANCH}" --force
+    # .gitlab-ci.yml is hebeko-internal tooling (runner tags, our VM's IP...)
+    # - strip it before publishing upstream, nobody there needs it.
+    - git checkout -B _publish_tmp
+    - git rm --cached .gitlab-ci.yml
+    - git config user.email "ci@hebeko.fr"
+    - git config user.name "NixWall CI"
+    - git commit -m "Drop GitLab-internal CI config before publishing upstream"
+    - git push github "_publish_tmp:${GITHUB_SYNC_BRANCH}" --force
     - >
       EXISTING=$(curl -s -H "Authorization: Bearer ${GITHUB_PUBLISH_TOKEN}" -H "Accept: application/vnd.github+json"
       "https://api.github.com/repos/${GITHUB_UPSTREAM}/pulls?head=${GITHUB_FORK_OWNER}:${GITHUB_SYNC_BRANCH}&state=open" | jq 'length')
