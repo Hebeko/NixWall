@@ -111,5 +111,5 @@ publish:github:
           -d "{\"title\":\"Sync from GitLab master (${CI_COMMIT_SHORT_SHA})\",\"head\":\"${GITHUB_FORK_OWNER}:${GITHUB_SYNC_BRANCH}\",\"base\":\"master\",\"body\":\"Automated sync from hebeko-group/nixwall GitLab pipeline, commit ${CI_COMMIT_SHA}.\"}"
         echo "Nouvelle PR ouverte."
       else
-        echo "PR deja ouverte pour cette branche, mise a jour par le push."
+        echo "PR deja ouverte, mise a jour par le push."
       fi
